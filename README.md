@@ -2,9 +2,9 @@
 
 A console dashboard in Java for tracking your personal life data: **workouts, sleep, meals and study hours**.
 
-LifePlanner runs in the terminal with a numbered menu. It is a structured-programming project: no frameworks, just plain Java. An optional HTML page lets you view and add workouts in the browser.
+LifePlanner runs in the terminal with a numbered menu. It is a structured-programming project: no GUI, no frameworks, just plain Java.
 
-**Author:** Hugo Oliva
+**Author:** Hugo Alejandro Oliva Pinto
 
 ---
 
@@ -58,10 +58,6 @@ When the program starts, a numbered menu appears. Type the number of an option a
 0. Exit
 >
 ```
-
-### HTML page (optional)
-
-Open [ui/index.html](ui/index.html) in a browser to open the exported `workouts.csv`, see the totals, add workouts and download the updated file.
 
 For a step-by-step guide, see [manual.md](manual.md).
 
