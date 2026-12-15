@@ -82,6 +82,7 @@ This project is built for a programming course, so it follows these rules on pur
 | [features.md](features.md) | Numbered list of features and their status        |
 | [manual.md](manual.md)     | User manual                                       |
 | [agents.md](agents.md)     | Notes and instructions for AI coding assistants   |
+| [security.md](security.md) | How to report a vulnerability, and data notes      |
 
 ---
 
