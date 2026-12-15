@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LifePlanner – Workouts</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f5f6f4, #171a18);
+    --card: light-dark(#ffffff, #212523);
+    --text: light-dark(#1d2420, #e8ece9);
+    --muted: light-dark(#5c6660, #a0aaa4);
+    --line: light-dark(#d9deda, #39403c);
+    --accent: light-dark(#1f6b4a, #7fd1a8);
+    --on-accent: light-dark(#ffffff, #10201a);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; padding: 2rem 1rem; max-width: 900px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  header, .actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  header { justify-content: space-between; }
+  h1 { margin: 0; font-size: 1.6rem; }
+  h2 { margin: 0 0 1rem; font-size: 1.1rem; }
+  section {
+    margin-top: 1.25rem; padding: 1.25rem;
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+  }
+  form { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: end; }
+  label { display: grid; gap: .25rem; font-size: .875rem; color: var(--muted); }
+  input, button { font: inherit; padding: .5rem .75rem; border-radius: 6px; border: 1px solid var(--line); }
+  input { width: 100%; background: var(--bg); color: var(--text); }
+  button { cursor: pointer; background: var(--card); color: var(--text); }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: .5rem; text-align: left; border-bottom: 1px solid var(--line); }
+  th { font-size: .875rem; color: var(--muted); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  #summary, #message { margin: 0; color: var(--muted); }
+  #message { min-height: 1.5rem; margin-top: .75rem; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>LifePlanner: workouts</h1>
+    <div class="actions">
+      <button type="button" id="open">Open CSV</button>
+      <button type="button" id="download" disabled>Download CSV</button>
+      <input type="file" id="file" accept=".csv,text/csv" hidden>
+    </div>
+  </header>
+  <p id="message" role="status"></p>
+
+  <section>
+    <h2>Add workout</h2>
+    <form id="form">
+      <label>Date <input type="date" name="date" required></label>
+      <label>Exercise <input type="text" name="exercise" required></label>
+      <label>Sets <input type="number" name="sets" min="1" step="1" required></label>
+      <label>Reps per set <input type="number" name="reps" min="1" step="1" required></label>
+      <label>Weight (kg) <input type="number" name="weight" min="0" step="any" value="0" required></label>
+      <button class="primary">Add workout</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Workouts</h2>
+    <p id="summary"></p>
+    <div class="table-wrap">
+      <table id="table" hidden>
+        <thead>
+          <tr>
+            <th>Date</th><th>Exercise</th><th class="num">Sets</th>
+            <th class="num">Reps per set</th><th class="num">Total reps</th><th class="num">Weight (kg)</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+<script>
+// Same columns and order as CSV_HEADER in Main.java. Keep both in sync.
+const HEADER = ["Date", "Exercise", "Sets", "Reps per set", "Total reps", "Weight (kg)"];
+
+let workouts = [];
+let unsaved = false;
+
+const el = id => document.getElementById(id);
+
+// Same formula as Workout.totalReps() in Java.
+const totalReps = w => w.sets * w.reps;
+
+// Splits CSV text into rows of fields, including quoted fields.
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  text = text.replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n") { row.push(field.replace(/\r$/, "")); rows.push(row); row = []; field = ""; }
+    else field += c;
+  }
+  if (field !== "" || row.length > 0) { row.push(field.replace(/\r$/, "")); rows.push(row); }
+  return rows.filter(r => r.some(f => f.trim() !== ""));
+}
+
+function readWorkouts(text) {
+  const rows = parseCsv(text);
+  if (rows.length === 0 || rows[0].map(f => f.trim()).join() !== HEADER.join()) {
+    throw new Error("the first line must be: " + HEADER.join(", "));
+  }
+  return rows.slice(1).map((r, i) => {
+    const w = { date: r[0], exercise: r[1], sets: Number(r[2]), reps: Number(r[3]), weight: Number(r[5]) };
+    const valid = r.length === HEADER.length && w.date && w.exercise
+      && Number.isInteger(w.sets) && w.sets > 0
+      && Number.isInteger(w.reps) && w.reps > 0
+      && r[5].trim() !== "" && Number.isFinite(w.weight) && w.weight >= 0;
+    if (!valid) throw new Error("workout " + (i + 1) + " has missing or invalid data");
+    return w;
+  });
+}
+
+const csvField = t => /[",\r\n]/.test(t) ? '"' + t.replaceAll('"', '""') + '"' : t;
+
+function toCsv(list) {
+  const lines = list.map(w => [
+    csvField(w.date), csvField(w.exercise), w.sets, w.reps, totalReps(w),
+    Number.isInteger(w.weight) ? w.weight.toFixed(1) : w.weight
+  ].join(","));
+  return [HEADER.join(","), ...lines].join("\n") + "\n";
+}
+
+function render() {
+  el("rows").replaceChildren(...workouts.map(w => {
+    const tr = document.createElement("tr");
+    [w.date, w.exercise, w.sets, w.reps, totalReps(w), w.weight].forEach((value, i) => {
+      const td = document.createElement("td");
+      td.textContent = value;
+      if (i > 1) td.className = "num";
+      tr.append(td);
+    });
+    return tr;
+  }));
+  const empty = workouts.length === 0;
+  const reps = workouts.reduce((sum, w) => sum + totalReps(w), 0);
+  el("table").hidden = empty;
+  el("download").disabled = empty;
+  el("summary").textContent = empty
+    ? "No workouts yet. Open workouts.csv or add one above."
+    : "Workouts: " + workouts.length + " · Total reps: " + reps;
+}
+
+el("open").addEventListener("click", () => el("file").click());
+
+el("file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (unsaved && !confirm("Opening a file replaces the workouts you have not downloaded. Continue?")) return;
+  try {
+    workouts = readWorkouts(await file.text());
+    unsaved = false;
+    el("message").textContent = "Opened " + file.name + ".";
+    render();
+  } catch (err) {
+    el("message").textContent = "Could not open " + file.name + ": " + err.message + ".";
+  }
+});
+
+el("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const exercise = f.exercise.value.trim();
+  if (!exercise) {
+    el("message").textContent = "Enter an exercise name.";
+    f.exercise.focus();
+    return;
+  }
+  workouts.push({
+    date: f.date.value, exercise,
+    sets: Number(f.sets.value), reps: Number(f.reps.value), weight: Number(f.weight.value)
+  });
+  unsaved = true;
+  el("message").textContent = "Workout added. Download the CSV to keep it.";
+  f.exercise.value = f.sets.value = f.reps.value = "";
+  f.weight.value = "0";
+  f.exercise.focus();
+  render();
+});
+
+el("download").addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([toCsv(workouts)], { type: "text/csv" }));
+  link.download = "workouts.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  unsaved = false;
+  el("message").textContent = "CSV downloaded.";
+});
+
+window.addEventListener("beforeunload", e => { if (unsaved) e.preventDefault(); });
+
+render();
+</script>
+</body>
+</html>
