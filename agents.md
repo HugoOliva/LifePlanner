@@ -20,8 +20,10 @@ These are mandatory. Do not break them, even if another solution would be "bette
 
 ```
 src/main/java/
-  Main.java      menus, input helpers, CSV export
-  Workout.java   record for one workout entry
+  Main.java        menus, workout array and counter, add/list workouts
+  Input.java       console input helpers
+  Workout.java     record for one workout entry
+  WorkoutCsv.java  CSV export
 ui/
   index.html     optional workouts page (plain HTML, CSS and JavaScript)
 ```
